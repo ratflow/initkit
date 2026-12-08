@@ -63,6 +63,9 @@ si_banner "core/neovim"
 si_distro_detect
 si_pkgmap_load
 
+# optional pinning: versions.env next to the scripts
+_v=$(si_try_fetch_file versions.env) && source "$_v"
+
 if si_state_has neovim "$NEOVIM_REV" && si_have_cmd nvim; then
   si_log "neovim already initialized (rev ${NEOVIM_REV}), skipping"
   exit 0
@@ -75,10 +78,49 @@ si_ensure_core lazygit
 # only a Recommends of gcc, so it must be explicit with --no-install-recommends)
 si_pkg_install neovim ripgrep fd-find gcc libc6-dev ca-certificates
 
+# distros whose pkgmap leaves [neovim] empty (e.g. ubuntu-24.04) get the
+# upstream release tarball under /opt/nvim
+if [[ -z ${PKG[neovim]:-} ]]; then
+  _nvim_tag=${NEOVIM_VERSION:-latest}
+  [[ $_nvim_tag == latest ]] && _nvim_tag=$(si_gh_latest_tag neovim/neovim)
+  _nvim_want=${_nvim_tag#v}
+  _nvim_have=""
+  if si_have_cmd nvim; then
+    _nvim_have=$(nvim --version | head -n1 | sed -n 's/^NVIM v\([^[:space:]]*\).*/\1/p')
+  fi
+  if [[ $_nvim_have == "$_nvim_want" ]]; then
+    si_log "neovim ${_nvim_tag} already installed, skipping download"
+  else
+    _nvim_arch=$(si_arch)
+    _nvim_asset="nvim-linux-${_nvim_arch}.tar.gz"
+    _nvim_base="https://github.com/neovim/neovim/releases/download/${_nvim_tag}"
+    _tmp=$(mktemp -d)
+    si_log "installing neovim ${_nvim_tag} (${_nvim_asset}) to /opt/nvim"
+    si_fetch_raw "${_nvim_base}/${_nvim_asset}" >"${_tmp}/${_nvim_asset}" \
+      || si_die "neovim download failed: ${_nvim_asset}"
+    # the release publishes no checksum file: like codelldb, the tarball is
+    # trusted over HTTPS - pin NEOVIM_VERSION for reproducibility
+    mkdir -p "${_tmp}/nvim"
+    tar -xzf "${_tmp}/${_nvim_asset}" -C "${_tmp}/nvim" --strip-components=1 \
+      || si_die "neovim extraction failed"
+    [[ -x "${_tmp}/nvim/bin/nvim" ]] \
+      || si_die "nvim binary missing from ${_nvim_asset}"
+    chmod 0755 "${_tmp}/nvim"
+    si_as_root chown -R 0:0 "${_tmp}/nvim"
+    si_as_root rm -rf /opt/nvim
+    si_as_root mv "${_tmp}/nvim" /opt/nvim
+    si_as_root ln -sfn /opt/nvim/bin/nvim /usr/local/bin/nvim
+    hash -r
+    rm -rf "$_tmp"
+    unset _nvim_arch _nvim_asset _nvim_base _tmp
+  fi
+  unset _nvim_tag _nvim_want _nvim_have
+fi
+
 # LazyVim requires nvim >= 0.10
 read -r _maj _min <<<"$(nvim --version | head -n1 | sed -n 's/.*v\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')"
 [[ ${_maj:-0} -gt $NVIM_MIN_MAJOR || (${_maj:-0} -eq $NVIM_MIN_MAJOR && ${_min:-0} -ge $NVIM_MIN_MINOR) ]] \
-  || si_die "neovim ${_maj:-?}.${_min:-?} is too old for LazyVim (needs >= ${NVIM_MIN_MAJOR}.${NVIM_MIN_MINOR})"
+  || si_die "neovim ${_maj:-?}.${_min:-?} is too old for LazyVim (needs >= ${NVIM_MIN_MAJOR}.${NVIM_MIN_MINOR}); map [neovim]= to an empty value in lib/pkgmaps/${SI_DISTRO_SLUG}.sh to install the upstream release instead"
 
 _home=$(si_target_home)
 
@@ -146,6 +188,9 @@ if [[ ${SHELL_INITS_NVIM_BOOTSTRAP:-0} == 1 ]]; then
   si_log "bootstrapping lazyvim + treesitter parsers headlessly (this can take a while)"
   si_as_user 'nvim --headless "+Lazy! sync" +qa' \
     || si_warn "headless plugin sync reported errors; first interactive start will retry"
+  # +Lazy! sync +qa can exit mid-compile, leaving partial ~/.cache/nvim/tree-sitter-*
+  # dirs that cause ENOTEMPTY rename failures in the bootstrap pass below
+  si_as_user 'rm -rf ~/.cache/nvim/tree-sitter-*'
   si_as_user 'nvim --headless "+lua dofile(vim.fn.stdpath(\"config\")..\"/bootstrap.lua\")" +qa' \
     || si_warn "headless bootstrap reported errors; first interactive start will retry"
 fi

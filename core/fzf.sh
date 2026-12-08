@@ -63,7 +63,23 @@ if si_state_has fzf "$FZF_REV" && si_have_cmd fzf; then
   exit 0
 fi
 
+# minimized debian/ubuntu containers exclude /usr/share/doc/* via dpkg, which
+# strips fzf <0.48's shell integration scripts; keep its examples directory
+if [[ ${SI_PKG_MANAGER:-} == apt && -d /etc/dpkg/dpkg.cfg.d ]] \
+  && grep -qs '^path-exclude=/usr/share/doc/\*' /etc/dpkg/dpkg.cfg.d/*; then
+  si_as_root sh -c 'printf "path-include=/usr/share/doc/fzf/examples/*\n" > /etc/dpkg/dpkg.cfg.d/z-initkit-fzf'
+fi
+
 si_pkg_install fzf
+
+# if fzf was already installed before the dpkg include existed, restore its examples
+if ! fzf --zsh >/dev/null 2>&1 \
+  && [[ ! -r /usr/share/doc/fzf/examples/key-bindings.zsh ]] \
+  && [[ ${SI_PKG_MANAGER:-} == apt ]]; then
+  si_log "reinstalling fzf to restore /usr/share/doc/fzf/examples"
+  si_as_root env DEBIAN_FRONTEND=noninteractive \
+    apt-get install -y -qq --reinstall --no-install-recommends "${PKG[fzf]:-fzf}"
+fi
 
 si_state_mark fzf "$FZF_REV"
 si_log "fzf $(fzf --version | cut -d' ' -f1) ready at $(command -v fzf)"

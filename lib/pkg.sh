@@ -21,19 +21,24 @@ si_pkg_update() {
 }
 
 # si_pkg_install <abstract-name>... (names resolved through the pkgmap)
+# An empty pkgmap value means the distro package is absent/unsuitable and the
+# core script installs the tool another way -> skip silently.
 si_pkg_install() {
   (( $# > 0 )) || return 0
-  si_pkg_update
   local -a real=()
   local abstract mapped
   for abstract in "$@"; do
-    mapped=${PKG[$abstract]:-}
-    if [[ -z $mapped ]]; then
+    if [[ -n ${PKG[$abstract]+x} ]]; then
+      mapped=${PKG[$abstract]}
+      [[ -n $mapped ]] || continue
+    else
       si_warn "no pkgmap entry for '$abstract', using the name as-is"
       mapped=$abstract
     fi
     real+=("$mapped")
   done
+  (( ${#real[@]} > 0 )) || return 0
+  si_pkg_update
   si_log "installing packages: ${real[*]}"
   case $SI_PKG_MANAGER in
     apt)

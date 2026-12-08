@@ -49,8 +49,10 @@ treesitter parsers and - for C++ - the vcpkg cache are baked in at build time,
 so the image needs no network at runtime):
 
 ```sh
-./dockerfiles/zsh-tmux-neovim.build.sh    # -> initkit/zsh-tmux-neovim:ubuntu-26.04
-./dockerfiles/dev-cpp-neovim.build.sh     # -> initkit/dev-cpp-neovim:ubuntu-26.04
+./dockerfiles/zsh-tmux-neovim.build.sh                        # -> initkit/zsh-tmux-neovim:ubuntu-26.04
+./dockerfiles/dev-cpp-neovim.build.sh                         # -> initkit/dev-cpp-neovim:ubuntu-26.04
+./dockerfiles/zsh-tmux-neovim.build.sh --distro ubuntu-24.04  # -> initkit/zsh-tmux-neovim:ubuntu-24.04
+./dockerfiles/dev-cpp-neovim.build.sh --distro ubuntu-24.04   # -> initkit/dev-cpp-neovim:ubuntu-24.04
 ```
 
 Run it - you land in tmux session `main` as user `dev` (passwordless sudo,
@@ -59,6 +61,7 @@ uid/gid matching your host if built with `--uid`/`--gid`):
 ```sh
 docker run -it initkit/zsh-tmux-neovim:ubuntu-26.04
 docker run -it initkit/dev-cpp-neovim:ubuntu-26.04
+docker run -it initkit/dev-cpp-neovim:ubuntu-24.04  # same image on noble (glibc 2.39, GCC 13) for legacy projects
 ```
 
 For offline environments, export the image and load it on the target machine:
@@ -82,7 +85,7 @@ Individual components can be installed the same way, one tool at a time:
 
 ### What the C++ set gives you
 
-- **build**: cmake, ninja, gcc/g++ (GCC 15 on ubuntu-26.04), make, pkg-config
+- **build**: cmake, ninja, gcc/g++ (GCC 15 on ubuntu-26.04, GCC 13 on ubuntu-24.04), make, pkg-config
 - **dependencies**: [vcpkg](https://github.com/microsoft/vcpkg) at `/opt/vcpkg`
   (pinned release tag, see `versions.env`), user-owned, `VCPKG_ROOT` set and
   `vcpkg` on PATH in zsh
@@ -111,8 +114,13 @@ Individual components can be installed the same way, one tool at a time:
 | distro        | status       |
 |---------------|--------------|
 | ubuntu-26.04  | implemented  |
-| ubuntu-24.04  | planned      |
+| ubuntu-24.04  | implemented  |
 | alpine-3.21   | planned      |
+
+On `ubuntu-24.04`, neovim is installed from the upstream GitHub release
+(`NEOVIM_VERSION` in `versions.env`, self-contained under `/opt/nvim`) because
+noble's apt package (0.9) is too old for LazyVim; everything else comes from
+apt.
 
 ## Alternative ways to install
 
@@ -145,8 +153,9 @@ SHELL_INITS_BASE_URL=<base-url> curl -fsSL <base-url>/sets/dev-cpp-neovim.sh | b
 
 ## Docker images in detail
 
-- base image: plain distro (`ubuntu:26.04`), nothing preinstalled beyond a
-  downloader; everything above comes from the set scripts,
+- base image: plain distro (`ubuntu:26.04` or `ubuntu:24.04`), nothing
+  preinstalled beyond a downloader; everything above comes from the set
+  scripts,
 - build process: the build script serves this repository over a temporary
   local HTTP server and runs `docker build --network=host`, so images are
   produced by the exact same `curl | bash` flow used on VMs,
@@ -356,7 +365,10 @@ are active; `--no-tmux`, `--no-sync` and custom `--nvim-colorscheme` /
 Three small layers keep the project easy to extend:
 
 - `core/*.sh` - one atomic, idempotent initializer per tool (distro
-  differences isolated in `lib/pkgmaps/`), runnable standalone,
+  differences isolated in `lib/pkgmaps/`; an empty mapping marks a tool the
+  distro does not provide in a usable form, so the core script installs an
+  upstream release instead - e.g. neovim on `ubuntu-24.04`), runnable
+  standalone,
 - `sets/*.sh` - curl-able compositions of core initializers (the "sets"),
 - `dockerfiles/*` - image targets that run a set inside `docker build` and
   finish the offline provisioning (plugin sync, sample build).

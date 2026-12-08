@@ -9,9 +9,9 @@ si_distro_detect() {
   unset ID VERSION_ID NAME PRETTY_NAME VERSION_ID VERSION 2>/dev/null || true
 
   case $slug in
-    ubuntu-26.04) SI_DISTRO_SLUG=$slug; SI_PKG_MANAGER=apt ;;
+    ubuntu-24.04 | ubuntu-26.04) SI_DISTRO_SLUG=$slug; SI_PKG_MANAGER=apt ;;
     *)
-      si_die "unsupported distro '${slug}'. Supported: ubuntu-26.04. \
+      si_die "unsupported distro '${slug}'. Supported: ubuntu-24.04, ubuntu-26.04. \
 To support another distro add lib/pkgmaps/${slug}.sh and extend lib/distro.sh."
       ;;
   esac

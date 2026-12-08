@@ -30,7 +30,7 @@
 set -euo pipefail
 
 SET="zsh-tmux-neovim"
-SUPPORTED_DISTROS=(ubuntu-26.04)
+SUPPORTED_DISTROS=(ubuntu-26.04 ubuntu-24.04)
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "${SCRIPT_DIR}/.." && pwd)
 

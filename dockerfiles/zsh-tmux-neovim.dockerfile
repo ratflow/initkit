@@ -19,8 +19,8 @@ RUN apt-get update -qq \
   && rm -rf /var/lib/apt/lists/*
 
 # non-root user with the requested uid/gid; evict a colliding stock user
-# (ubuntu:26.04 ships an 'ubuntu' user at 1000:1000) and make sure every file
-# produced from here on is owned by the requested uid
+# (ubuntu:24.04 and ubuntu:26.04 ship an 'ubuntu' user at 1000:1000) and make
+# sure every file produced from here on is owned by the requested uid
 RUN set -eu; \
   if getent passwd "${USER_UID}" >/dev/null; then \
   userdel -r "$(getent passwd "${USER_UID}" | cut -d: -f1)" || true; fi; \
